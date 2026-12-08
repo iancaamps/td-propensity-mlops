@@ -1,0 +1,14 @@
+__pycache__/
+*.egg-info/
+.venv/
+.pytest_cache/
+.ruff_cache/
+mlflow.db
+mlartifacts/
+mlruns/
+outputs/
+data/raw/*.csv
+data/batches/*.csv
+!data/raw/.gitkeep
+!data/batches/.gitkeep
+*.json.compiled

@@ -1,0 +1,42 @@
+# Reproduces the original notebook: macro features kept, random stratified split.
+# Kept for comparison only. It reports the optimistic number a random split gives.
+experiment: td-subscription
+model_name: td_subscription_baseline
+
+tracking:
+  uri: sqlite:///mlflow.db
+  artifact_root: ./mlartifacts
+
+data:
+  path: data/raw/bank-additional-full.csv
+  sep: ";"
+  target: y
+  positive: "yes"
+
+features:
+  drop: [duration, pdays]
+  exclude_macro: false
+  macro: [emp.var.rate, cons.price.idx, cons.conf.idx, euribor3m, nr.employed]
+
+split:
+  strategy: random
+  train_frac: 0.6
+  val_frac: 0.2
+  seed: 42
+
+model:
+  params:
+    n_estimators: 300
+    learning_rate: 0.05
+    max_depth: 5
+    subsample: 0.8
+    random_state: 42
+
+gates:
+  min_roc_auc: 0.55
+  min_pr_lift: 1.10
+
+monitoring:
+  bins: 10
+  psi_warn: 0.10
+  psi_alert: 0.25

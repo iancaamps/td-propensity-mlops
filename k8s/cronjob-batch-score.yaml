@@ -1,0 +1,68 @@
+# Plain-Kubernetes alternative to the Airflow DAG: weekly score + drift check on GKE.
+# Apply:  kubectl apply -f k8s/cronjob-batch-score.yaml
+# Roll back a bad model: move the MLflow alias (no redeploy needed):
+#   MlflowClient().set_registered_model_alias("td_subscription", "champion", "<previous version>")
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ml-batch
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: td-batch
+  namespace: ml-batch
+  annotations:
+    # Workload Identity: bind to a GCP service account that can read/write only the td bucket.
+    iam.gke.io/gcp-service-account: td-batch@PROJECT.iam.gserviceaccount.com
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: td-batch-config
+  namespace: ml-batch
+data:
+  MLFLOW_TRACKING_URI: "http://mlflow.mlflow.svc:5000"
+  BUCKET: "my-td-bucket"
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: td-batch-score
+  namespace: ml-batch
+spec:
+  schedule: "0 2 * * 1"
+  concurrencyPolicy: Forbid          # never overlap two scoring runs
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 3600
+      template:
+        spec:
+          serviceAccountName: td-batch
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+          containers:
+            - name: tdmodel
+              image: asia-southeast1-docker.pkg.dev/PROJECT/REPO/tdmodel:latest  # pin a tag/digest in prod
+              envFrom:
+                - configMapRef:
+                    name: td-batch-config
+              command: ["/bin/sh", "-c"]
+              args:
+                - |
+                  set -e
+                  D=$(date +%Y%m%d)
+                  tdmodel score   --input  gs://$BUCKET/batches/$D/batch.csv \
+                                  --output gs://$BUCKET/scores/$D/scores.parquet
+                  tdmodel monitor --input  gs://$BUCKET/batches/$D/batch.csv \
+                                  --scores gs://$BUCKET/scores/$D/scores.parquet \
+                                  --out    gs://$BUCKET/reports/$D/drift_report.json \
+                                  --fail-on-alert
+              resources:
+                requests: {cpu: "500m", memory: "1Gi"}
+                limits:   {cpu: "2",    memory: "4Gi"}

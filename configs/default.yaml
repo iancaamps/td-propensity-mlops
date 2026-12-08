@@ -1,0 +1,44 @@
+# Production-oriented config: time-ordered validation, macro features excluded.
+# Why: euribor3m / nr.employed act as proxies for *when* a call happened. A random split lets
+# the model memorise the calendar; a time split shows how it behaves on a later campaign.
+experiment: td-subscription
+model_name: td_subscription
+
+tracking:
+  uri: sqlite:///mlflow.db          # override with MLFLOW_TRACKING_URI (e.g. a GKE-hosted server)
+  artifact_root: ./mlartifacts      # use gs://<bucket>/mlflow on GCP
+
+data:
+  path: data/raw/bank-additional-full.csv
+  sep: ";"
+  target: y
+  positive: "yes"
+
+features:
+  drop: [duration, pdays]           # duration = leakage; pdays replaced by was_contacted_before
+  exclude_macro: true
+  macro: [emp.var.rate, cons.price.idx, cons.conf.idx, euribor3m, nr.employed]
+
+split:
+  strategy: time                    # time | random
+  train_frac: 0.6
+  val_frac: 0.2                     # threshold is tuned here; the remaining 20% is the test set
+  seed: 42
+
+model:
+  params:
+    n_estimators: 200
+    learning_rate: 0.05
+    max_depth: 3
+    subsample: 0.8
+    random_state: 42
+
+# Promotion policy. Illustrative values: tune them with the business owner.
+gates:
+  min_roc_auc: 0.55
+  min_pr_lift: 1.10                 # PR-AUC divided by the test-set base rate
+
+monitoring:
+  bins: 10
+  psi_warn: 0.10
+  psi_alert: 0.25
