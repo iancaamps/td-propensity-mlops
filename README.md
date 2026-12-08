@@ -129,9 +129,3 @@ Results from the full 41,188-row dataset before the revised promotion policy:
 Positive rates were 4.8%, 11.1% and 30.8% across the training, validation and test windows. The time-split validation ROC-AUC was 0.48, so the current promotion policy may reject the model. The configurations differ in both split and feature set; the performance gap cannot be attributed to the split alone. Row order approximates chronology because the dataset lacks a complete timestamp.
 
 Historical drift demos produced score PSI of 0.001 for the reference sample and 0.33 for the latest rows. These results illustrate monitoring, not production readiness.
-
-## Validation status
-
-Version 2 passed 13 local tests and GitHub CI, including Docker build and Terraform validation. Version 3 changes the scheduling and documentation; rerun CI before release. Live Composer, GKE, Vertex integration and GCP provisioning remain unverified.
-
-Remaining work includes upstream monthly extraction, durable customer IDs, immutable run-level output paths, delayed-label joins, notification routing, approved publication, walk-forward evaluation and cloud deployment.
