@@ -21,16 +21,17 @@ class Champion:
     profile: dict[str, Any]
 
 
-def load_champion(model_name: str, alias: str = "champion") -> Champion:
+def load_champion(model_name: str, alias: str = "champion", version: str | None = None) -> Champion:
     client = MlflowClient()
     try:
-        mv = client.get_model_version_by_alias(model_name, alias)
+        mv = (client.get_model_version(model_name, version) if version else
+              client.get_model_version_by_alias(model_name, alias))
     except MlflowException as e:
         raise SystemExit(
             f"No version of '{model_name}' has alias '{alias}'. "
             "Train a model that passes the gates first (or move the alias manually)."
         ) from e
-    model = mlflow.sklearn.load_model(f"models:/{model_name}@{alias}")
+    model = mlflow.sklearn.load_model(f"models:/{model_name}/{mv.version}")
     profile = mlflow.artifacts.load_dict(f"runs:/{mv.run_id}/reference_profile.json")
     return Champion(
         model=model,
@@ -41,3 +42,25 @@ def load_champion(model_name: str, alias: str = "champion") -> Champion:
         threshold=float(mv.tags["threshold"]),
         profile=profile,
     )
+
+
+def resolve(cfg, alias="champion", version=None):
+    if cfg.get("registry", {}).get("backend") == "vertex":
+        from tdmodel.vertex import load
+
+        return load(cfg, alias, version)
+    from tdmodel.tracking import init_tracking
+
+    init_tracking(cfg, create_experiment=False)
+    return load_champion(cfg["model_name"], alias, version)
+
+
+def rollback(cfg):
+    if cfg.get("registry", {}).get("backend") == "vertex":
+        from tdmodel.vertex import rollback as vertex_rollback
+
+        return vertex_rollback(cfg)
+    previous = resolve(cfg, "previous")
+    client = MlflowClient()
+    client.set_registered_model_alias(previous.name, "champion", previous.version)
+    return previous.version

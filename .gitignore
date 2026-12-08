@@ -12,3 +12,12 @@ data/batches/*.csv
 !data/raw/.gitkeep
 !data/batches/.gitkeep
 *.json.compiled
+
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+.env
+*.pem
+credentials.json
+service-account.json

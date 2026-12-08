@@ -10,8 +10,7 @@ from sklearn.metrics import average_precision_score, roc_auc_score
 from tdmodel.data import build_xy
 from tdmodel.drift import compare
 from tdmodel.io import read_raw, read_table
-from tdmodel.registry import load_champion
-from tdmodel.tracking import init_tracking
+from tdmodel.registry import resolve
 
 
 def run_monitor(
@@ -21,12 +20,18 @@ def run_monitor(
     out_path: str,
     alias: str = "champion",
 ) -> dict[str, Any]:
-    init_tracking(cfg, create_experiment=False)
-    champ = load_champion(cfg["model_name"], alias)
 
     df = read_raw(input_path, cfg["data"].get("sep", ";"))
+    scored = read_table(scores_path)
+    if scored["model_version"].nunique() != 1 or scored["model_version"].isna().any():
+        raise ValueError("Expected exactly one model version")
+    if scored["row_id"].duplicated().any() or set(scored["row_id"]) != set(df.index):
+        raise ValueError("Score rows do not match input rows")
+    champ = resolve(cfg, alias, str(scored["model_version"].iloc[0]))
     X, y = build_xy(df, cfg, feature_names=champ.profile["feature_names"])
-    scores = read_table(scores_path).set_index("row_id")["score"].reindex(df.index)
+    scores = scored.set_index("row_id")["score"].reindex(df.index)
+    if not scores.between(0, 1).all():
+        raise ValueError("Invalid scores")
 
     mon = cfg["monitoring"]
     report = compare(champ.profile, X, scores.to_numpy(), mon["psi_warn"], mon["psi_alert"])
@@ -43,9 +48,18 @@ def run_monitor(
             "pr_lift": round(pr / base, 3) if base > 0 else None,
         }
 
+    from tdmodel.quality import incident, quality_report
+
+    report["quality"] = quality_report(X, champ.profile)
+    if report["quality"]["errors"]:
+        report["overall"] = "alert"
+    report["incident"] = incident(report)
     if "://" not in out_path:
         Path(out_path).parent.mkdir(parents=True, exist_ok=True)
-        Path(out_path).write_text(json.dumps(report, indent=2), encoding="utf-8")
+    import fsspec
+
+    with fsspec.open(out_path, "wt") as stream:
+        stream.write(json.dumps(report, indent=2))
 
     top = list(report["features"].items())[:5]
     print(

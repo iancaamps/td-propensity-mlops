@@ -42,3 +42,6 @@ monitoring:
   bins: 10
   psi_warn: 0.10
   psi_alert: 0.25
+
+registry:
+  backend: mlflow

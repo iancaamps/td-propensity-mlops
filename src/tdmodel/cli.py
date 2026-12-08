@@ -32,12 +32,23 @@ def main(argv: list[str] | None = None) -> int:
     m.add_argument("--alias", default="champion")
     m.add_argument("--fail-on-alert", action="store_true", help="exit 1 on a PSI alert")
 
+    sub.add_parser("rollback", parents=[common], help="restore previous approved version")
+    promote = sub.add_parser("promote", parents=[common], help="approve a Vertex candidate")
+    promote.add_argument("--version", required=True)
     args = p.parse_args(argv)
     if args.tracking_uri:
         os.environ["MLFLOW_TRACKING_URI"] = args.tracking_uri
     cfg = load_config(args.config)
 
-    if args.cmd == "train":
+    if args.cmd == "promote":
+        from tdmodel.vertex import promote_version
+
+        promote_version(cfg, args.version)
+    elif args.cmd == "rollback":
+        from tdmodel.registry import rollback
+
+        print(rollback(cfg))
+    elif args.cmd == "train":
         from tdmodel.train import run_training
 
         summary = run_training(cfg)

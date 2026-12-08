@@ -26,7 +26,7 @@ TRUSTED_TYPES = ["sklearn.tree._tree.Tree"]
 
 
 def _git_sha() -> str:
-    sha = os.getenv("CI_COMMIT_SHA")
+    sha = os.getenv("CI_COMMIT_SHA") or os.getenv("GITHUB_SHA")
     if sha:
         return sha
     try:
@@ -38,7 +38,8 @@ def _git_sha() -> str:
 
 
 def run_training(cfg: dict[str, Any]) -> dict[str, Any]:
-    init_tracking(cfg)
+    if cfg.get("registry", {}).get("backend") != "vertex":
+        init_tracking(cfg)
     model_name = cfg["model_name"]
 
     df = read_raw(cfg["data"]["path"], cfg["data"].get("sep", ";"))
@@ -53,7 +54,29 @@ def run_training(cfg: dict[str, Any]) -> dict[str, Any]:
     p_te = pipe.predict_proba(X.iloc[te])[:, 1]
     m_val = evaluate(y.iloc[va], p_va, threshold)
     m_test = evaluate(y.iloc[te], p_te, threshold)
-    passed, checks = check_gates(m_test, cfg)
+    passed, checks = check_gates(m_val, cfg)
+    # Test is reported only; promotion decisions use the validation window.
+    if cfg.get("registry", {}).get("backend") == "vertex":
+        from tdmodel.vertex import register
+
+        return register(cfg, pipe, X, y, va, threshold, m_val, m_test, checks, _git_sha())
+    client = MlflowClient()
+    from mlflow.exceptions import MlflowException
+
+    try:
+        previous = client.get_model_version_by_alias(model_name, "champion")
+    except MlflowException as exc:
+        if exc.error_code != "RESOURCE_DOES_NOT_EXIST":
+            raise
+        previous = None
+    if previous:
+        old = mlflow.sklearn.load_model(f"models:/{model_name}/{previous.version}")
+        old_p = old.predict_proba(X.iloc[va])[:, 1]
+        old_metrics = evaluate(y.iloc[va], old_p, float(previous.tags["threshold"]))
+        checks["champion_comparison"] = m_val["roc_auc"] >= (
+            old_metrics["roc_auc"] + cfg["gates"].get("min_auc_gain", 0.0)
+        )
+        passed = all(checks.values())
 
     # Reference for drift = the held-out validation window, for features AND scores. Training rows
     # would give in-sample (over-confident) scores, so a clean batch would falsely alert.
@@ -104,6 +127,8 @@ def run_training(cfg: dict[str, Any]) -> dict[str, Any]:
     client.set_model_version_tag(model_name, version, "gate_status", "passed" if passed else "failed")
     client.set_registered_model_alias(model_name, "candidate", version)
     if passed:
+        if previous:
+            client.set_registered_model_alias(model_name, "previous", str(previous.version))
         client.set_registered_model_alias(model_name, "champion", version)
 
     summary = {

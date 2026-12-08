@@ -45,9 +45,9 @@ with DAG(
         task_id="score",
         name="td-score",
         arguments=[
-            "score",
+            "score", "--config", "configs/gcp.yaml",
             "--input", f"gs://{BUCKET}/batches/{{{{ ds_nodash }}}}/batch.csv",
-            "--output", f"gs://{BUCKET}/scores/{{{{ ds_nodash }}}}/scores.parquet",
+            "--output", f"gs://{BUCKET}/staging/scores/{{{{ ds_nodash }}}}/scores.parquet",
         ],
         **COMMON,
     )
@@ -56,9 +56,9 @@ with DAG(
         task_id="monitor",
         name="td-monitor",
         arguments=[
-            "monitor",
+            "monitor", "--config", "configs/gcp.yaml",
             "--input", f"gs://{BUCKET}/batches/{{{{ ds_nodash }}}}/batch.csv",
-            "--scores", f"gs://{BUCKET}/scores/{{{{ ds_nodash }}}}/scores.parquet",
+            "--scores", f"gs://{BUCKET}/staging/scores/{{{{ ds_nodash }}}}/scores.parquet",
             "--out", f"gs://{BUCKET}/reports/{{{{ ds_nodash }}}}/drift_report.json",
             "--fail-on-alert",
         ],

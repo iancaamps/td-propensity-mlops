@@ -9,7 +9,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app
 COPY pyproject.toml README.md ./
 COPY src ./src
-RUN pip install ".[gcp]"
+RUN pip install ".[gcp,vertex]"
 COPY configs ./configs
 
 # Run as a non-root user (also what GKE Autopilot / restricted policies expect).
