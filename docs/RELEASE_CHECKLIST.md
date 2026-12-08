@@ -46,7 +46,7 @@ screenshot), not just a checkmark.
 - [ ] Announce success only when every criterion above is met; otherwise run the revert plan
 
 ## 7. Hypercare (minimum one month)
-- [ ] Weekly review of drift report and scored volumes
+- [ ] Review each monthly drift report and scored volumes; verify first-day 02:00 UTC schedule and input readiness
 - [ ] Performance computed once outcomes arrive; compared with test metrics
 - [ ] Incidents logged; thresholds adjusted with the owner
 

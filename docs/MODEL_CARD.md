@@ -30,7 +30,7 @@ on a later time window.
 ## Known limitations
 - The target base rate moves from about 5% to 31% across the dataset: the contacted population
   changed, so windows disagree and performance is unstable.
-- Validation ROC-AUC is below 0.5, so promotion rests on a single test window.
+- Historical validation ROC-AUC is below 0.5; the current validation-based promotion policy may reject this model.
 - Macro indicators act as calendar proxies and were excluded; month and prior-outcome features
   remain sensitive to campaign mix.
 - The threshold does not transfer across base-rate shifts; re-tune per cycle.
@@ -38,7 +38,7 @@ on a later time window.
 
 ## Monitoring and retraining
 Feature and score PSI vs the validation-window reference (warn 0.10, alert 0.25). Performance when
-outcomes land. Retrain on a schedule or when a PSI alert persists across two runs.
+outcomes land. Score and monitor monthly. Review mature labels and persistent drift before deciding whether to retrain; do not retrain automatically on PSI alone.
 
 ## Rollback
 Move the `champion` alias to the previous version.

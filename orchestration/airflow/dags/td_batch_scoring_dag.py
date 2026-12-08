@@ -1,17 +1,17 @@
-"""Weekly batch scoring + drift monitoring on Cloud Composer (managed Airflow).
+"""Monthly batch scoring + drift monitoring on Cloud Composer (managed Airflow).
 
 Maps directly to the manual "deploy DAG, sanity check, hypercare" flow:
   - the DAG file is promoted to the Composer bucket by the manual CI job (.gitlab-ci.yml)
   - score    -> runs the container, writes scores to GCS
   - monitor  -> PSI + performance report; with --fail-on-alert the task (and DAG run) FAILS on
-                a major drift, so someone is paged instead of a bad score list being used silently
+                a major drift, so the batch remains staged; configure notifications separately
 
 Needs: apache-airflow-providers-cncf-kubernetes (preinstalled on Composer 2). Not executed in
 this repo's tests; validate in a Composer dev environment before promoting.
 """
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from airflow import DAG
 from airflow.providers.cncf.kubernetes.operators.pod import KubernetesPodOperator
@@ -33,9 +33,9 @@ COMMON = {
 
 with DAG(
     dag_id="td_batch_scoring",
-    description="Score the weekly call list with the champion model, then check drift.",
-    schedule="0 2 * * 1",
-    start_date=datetime(2026, 1, 1),
+    description="Score the monthly call list with the champion model, then check drift.",
+    schedule="0 2 1 * *",
+    start_date=datetime(2026, 1, 1, tzinfo=timezone.utc),
     catchup=False,
     max_active_runs=1,
     default_args={"retries": 1, "retry_delay": timedelta(minutes=10), "owner": "ml-ops"},
@@ -46,8 +46,8 @@ with DAG(
         name="td-score",
         arguments=[
             "score", "--config", "configs/gcp.yaml",
-            "--input", f"gs://{BUCKET}/batches/{{{{ ds_nodash }}}}/batch.csv",
-            "--output", f"gs://{BUCKET}/staging/scores/{{{{ ds_nodash }}}}/scores.parquet",
+            "--input", f"gs://{BUCKET}/batches/{{{{ data_interval_end.strftime('%Y%m') }}}}/batch.csv",
+            "--output", f"gs://{BUCKET}/staging/scores/{{{{ data_interval_end.strftime('%Y%m') }}}}/scores.parquet",
         ],
         **COMMON,
     )
@@ -57,9 +57,9 @@ with DAG(
         name="td-monitor",
         arguments=[
             "monitor", "--config", "configs/gcp.yaml",
-            "--input", f"gs://{BUCKET}/batches/{{{{ ds_nodash }}}}/batch.csv",
-            "--scores", f"gs://{BUCKET}/staging/scores/{{{{ ds_nodash }}}}/scores.parquet",
-            "--out", f"gs://{BUCKET}/reports/{{{{ ds_nodash }}}}/drift_report.json",
+            "--input", f"gs://{BUCKET}/batches/{{{{ data_interval_end.strftime('%Y%m') }}}}/batch.csv",
+            "--scores", f"gs://{BUCKET}/staging/scores/{{{{ data_interval_end.strftime('%Y%m') }}}}/scores.parquet",
+            "--out", f"gs://{BUCKET}/reports/{{{{ data_interval_end.strftime('%Y%m') }}}}/drift_report.json",
             "--fail-on-alert",
         ],
         **COMMON,

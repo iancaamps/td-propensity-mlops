@@ -13,7 +13,8 @@ flowchart TD
   F --> G{Gates and approval}
   G -->|Pass| H[Champion alias]
   G -->|Fail| J[Retain champion]
-  H --> K[Batch scoring to staging]
+  S[Monthly trigger: first day 02:00 UTC] --> K[Batch scoring to staging]
+  H --> K
   J --> K
   K --> L[Monitoring]
   L -->|Healthy and approved| M[Publish campaign list]
@@ -26,4 +27,4 @@ flowchart TD
   P -->|Verify recovery| L
 ```
 
-Local MLflow is retained for offline development. Vertex registry is the proposed cloud source of truth. Custom batch workers load skops artifacts from GCS; managed Vertex serving is not implemented. Terraform provisions foundational resources only; Composer/GKE, federation, alert routing and remote state bootstrap remain deployment prerequisites. GitHub CI validates code and Terraform; cloud delivery and continuous training are operator-driven until configured. Batch inference fits a scheduled ranked call list rather than millisecond responses.
+Local MLflow is retained for offline development. Vertex registry is the proposed cloud source of truth. Custom batch workers load skops artifacts from GCS; managed Vertex serving is not implemented. Terraform provisions foundational resources only; Composer/GKE, federation, alert routing and remote state bootstrap remain deployment prerequisites. GitHub CI validates code and Terraform; cloud delivery and continuous training are operator-driven until configured. Batch inference produces a monthly ranked call list rather than millisecond responses. Airflow is the primary scheduler; the CronJob is an alternative only. Input snapshots must be prepared upstream at batches/YYYYMM/batch.csv before scoring. Airflow uses the interval end month; the CronJob uses the UTC execution month. Outputs are staged by month; publication is manual. Retraining is independent of the monthly scoring schedule.

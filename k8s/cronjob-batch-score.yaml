@@ -1,7 +1,7 @@
-# Plain-Kubernetes alternative to the Airflow DAG: weekly score + drift check on GKE.
+# Plain-Kubernetes alternative to the Airflow DAG: monthly score + drift check on GKE.
 # Apply:  kubectl apply -f k8s/cronjob-batch-score.yaml
-# Roll back a bad model: move the MLflow alias (no redeploy needed):
-#   MlflowClient().set_registered_model_alias("td_subscription", "champion", "<previous version>")
+# Alternative scheduler only; do not enable alongside Airflow.
+# Configure the image and GCP registry settings before deployment.
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -31,7 +31,9 @@ metadata:
   name: td-batch-score
   namespace: ml-batch
 spec:
-  schedule: "0 2 * * 1"
+  schedule: "0 2 1 * *"
+  timeZone: "Etc/UTC"
+  startingDeadlineSeconds: 3600
   concurrencyPolicy: Forbid          # never overlap two scoring runs
   successfulJobsHistoryLimit: 3
   failedJobsHistoryLimit: 3
@@ -56,11 +58,11 @@ spec:
               args:
                 - |
                   set -e
-                  D=$(date +%Y%m%d)
-                  tdmodel score   --input  gs://$BUCKET/batches/$D/batch.csv \
-                                  --output gs://$BUCKET/scores/$D/scores.parquet
-                  tdmodel monitor --input  gs://$BUCKET/batches/$D/batch.csv \
-                                  --scores gs://$BUCKET/scores/$D/scores.parquet \
+                  D=$(date -u +%Y%m)
+                  tdmodel score   --config configs/gcp.yaml --input  gs://$BUCKET/batches/$D/batch.csv \
+                                  --output gs://$BUCKET/staging/scores/$D/scores.parquet
+                  tdmodel monitor --config configs/gcp.yaml --input  gs://$BUCKET/batches/$D/batch.csv \
+                                  --scores gs://$BUCKET/staging/scores/$D/scores.parquet \
                                   --out    gs://$BUCKET/reports/$D/drift_report.json \
                                   --fail-on-alert
               resources:
