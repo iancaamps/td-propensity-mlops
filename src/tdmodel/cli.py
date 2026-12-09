@@ -20,6 +20,9 @@ def main(argv: list[str] | None = None) -> int:
     b = sub.add_parser("benchmark", parents=[common], help="development-only model comparison")
     b.add_argument("--output", default="outputs/benchmark.json")
 
+    d = sub.add_parser("methodology", parents=[common], help="development split audit")
+    d.add_argument("--output", default="outputs/methodology.json")
+
     t = sub.add_parser("train", parents=[common], help="train, gate, register, promote")
     t.add_argument("--strict", action="store_true", help="exit 2 if the gates fail")
 
@@ -47,6 +50,10 @@ def main(argv: list[str] | None = None) -> int:
         from tdmodel.benchmark import run_benchmark
 
         run_benchmark(cfg, args.output)
+    elif args.cmd == "methodology":
+        from tdmodel.methodology import run_methodology
+
+        run_methodology(cfg, args.output)
     elif args.cmd == "promote":
         from tdmodel.vertex import promote_version
 
