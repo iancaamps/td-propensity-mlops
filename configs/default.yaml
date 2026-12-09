@@ -36,7 +36,7 @@ model:
 # Promotion policy. Illustrative values: tune them with the business owner.
 gates:
   min_roc_auc: 0.55
-  min_pr_lift: 1.10                 # PR-AUC divided by the test-set base rate
+  min_pr_lift: 1.10                 # PR-AUC divided by the validation-set base rate
 
 monitoring:
   bins: 10

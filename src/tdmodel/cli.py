@@ -17,6 +17,9 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="tdmodel", description=__doc__)
     sub = p.add_subparsers(dest="cmd", required=True)
 
+    b = sub.add_parser("benchmark", parents=[common], help="development-only model comparison")
+    b.add_argument("--output", default="outputs/benchmark.json")
+
     t = sub.add_parser("train", parents=[common], help="train, gate, register, promote")
     t.add_argument("--strict", action="store_true", help="exit 2 if the gates fail")
 
@@ -40,7 +43,11 @@ def main(argv: list[str] | None = None) -> int:
         os.environ["MLFLOW_TRACKING_URI"] = args.tracking_uri
     cfg = load_config(args.config)
 
-    if args.cmd == "promote":
+    if args.cmd == "benchmark":
+        from tdmodel.benchmark import run_benchmark
+
+        run_benchmark(cfg, args.output)
+    elif args.cmd == "promote":
         from tdmodel.vertex import promote_version
 
         promote_version(cfg, args.version)
