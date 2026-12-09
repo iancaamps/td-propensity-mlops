@@ -1,0 +1,154 @@
+experiment: td-subscription-v4-phase2
+model_name: td_subscription
+tracking:
+  uri: sqlite:///mlflow.db
+  artifact_root: ./mlartifacts
+data:
+  path: data/raw/bank-additional-full.csv
+  sep: ;
+  target: y
+  positive: 'yes'
+features:
+  drop:
+  - duration
+  - pdays
+  exclude_macro: true
+  macro:
+  - emp.var.rate
+  - cons.price.idx
+  - cons.conf.idx
+  - euribor3m
+  - nr.employed
+split:
+  strategy: time
+  train_frac: 0.6
+  val_frac: 0.2
+  seed: 42
+model:
+  params:
+    n_estimators: 200
+    learning_rate: 0.05
+    max_depth: 3
+    subsample: 0.8
+    random_state: 42
+gates:
+  min_roc_auc: 0.55
+  min_pr_lift: 1.1
+monitoring:
+  bins: 10
+  psi_warn: 0.1
+  psi_alert: 0.25
+registry:
+  backend: mlflow
+benchmark:
+  folds: 4
+  initial_fraction: 0.5
+  experiments:
+  - algorithm: xgboost
+    params:
+      n_estimators: 300
+      max_depth: 3
+      learning_rate: 0.05
+      subsample: 0.8
+      random_state: 42
+      n_jobs: 2
+      eval_metric: logloss
+    id: E01
+    macro_options:
+    - false
+  - algorithm: xgboost
+    params:
+      n_estimators: 300
+      max_depth: 3
+      learning_rate: 0.05
+      subsample: 0.8
+      random_state: 42
+      n_jobs: 2
+      eval_metric: logloss
+    id: E02
+    macro_options:
+    - false
+    rolling_rows: 12356
+  - algorithm: xgboost
+    params:
+      n_estimators: 300
+      max_depth: 3
+      learning_rate: 0.05
+      subsample: 0.8
+      random_state: 42
+      n_jobs: 2
+      eval_metric: logloss
+    id: E03
+    macro_options:
+    - false
+    drop:
+    - contact
+  - algorithm: xgboost
+    params:
+      n_estimators: 300
+      max_depth: 3
+      learning_rate: 0.05
+      subsample: 0.8
+      random_state: 42
+      n_jobs: 2
+      eval_metric: logloss
+    id: E04
+    macro_options:
+    - false
+    drop:
+    - month
+  - algorithm: xgboost
+    params:
+      n_estimators: 300
+      max_depth: 3
+      learning_rate: 0.05
+      subsample: 0.8
+      random_state: 42
+      n_jobs: 2
+      eval_metric: logloss
+    id: E05
+    macro_options:
+    - true
+    drop:
+    - contact
+    - month
+    - day_of_week
+  - algorithm: xgboost
+    params:
+      n_estimators: 300
+      max_depth: 3
+      learning_rate: 0.05
+      subsample: 0.8
+      random_state: 42
+      n_jobs: 2
+      eval_metric: logloss
+    id: E06
+    macro_options:
+    - false
+    weighting: unweighted
+  - algorithm: xgboost
+    params:
+      n_estimators: 300
+      max_depth: 3
+      learning_rate: 0.05
+      subsample: 0.8
+      random_state: 42
+      n_jobs: 2
+      eval_metric: logloss
+    id: E07
+    macro_options:
+    - false
+    weighting: recency
+  - algorithm: xgboost
+    params:
+      n_estimators: 300
+      max_depth: 3
+      learning_rate: 0.05
+      subsample: 0.8
+      random_state: 42
+      n_jobs: 2
+      eval_metric: logloss
+    id: E08
+    macro_options:
+    - false
+    engineer: true

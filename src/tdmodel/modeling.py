@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+import numpy as np
 import pandas as pd
 from sklearn.compose import ColumnTransformer
 from sklearn.ensemble import GradientBoostingClassifier, RandomForestClassifier
@@ -41,8 +42,18 @@ def build_pipeline(
     return Pipeline([("prep", prep), ("clf", clf)])
 
 
-def fit_model(pipe: Pipeline, X: pd.DataFrame, y: pd.Series) -> Pipeline:
-    # Use the same balanced sample-weight policy across benchmark algorithms.
+def fit_model(
+    pipe: Pipeline, X: pd.DataFrame, y: pd.Series, weighting: str = "balanced"
+) -> Pipeline:
+    if weighting == "unweighted":
+        pipe.fit(X, y)
+        return pipe
     weights = compute_sample_weight("balanced", y)
+    if weighting == "recency":
+        # Half-life of half the training window; preserve average weight of one.
+        weights *= np.exp2(np.linspace(-2, 0, len(y)))
+        weights /= weights.mean()
+    elif weighting != "balanced":
+        raise ValueError(f"Unknown weighting: {weighting}")
     pipe.fit(X, y, clf__sample_weight=weights)
     return pipe
