@@ -11,7 +11,7 @@ flowchart TD
     C --> D[Register candidate]
     D --> E{Gates and approval}
     E -->|Pass| F[Champion alias]
-    E -->|Fail| G[Retain champion]
+    E -->|Fail| G[Retain champion if available; otherwise hold scoring]
     F --> H[Monthly batch scoring]
     G --> H
     S[Monthly input snapshot] --> H
@@ -106,7 +106,7 @@ tdmodel train --config configs/default.yaml
 mlflow ui --backend-store-uri sqlite:///mlflow.db
 ```
 
-With Make installed, `make train-baseline` reproduces the notebook baseline. `make stable-demo` and `make drift-demo` demonstrate scoring and monitoring using historical data when an approved champion exists. They are not monthly production jobs.
+With Make installed, `make train-baseline` runs a notebook-inspired random-split baseline. `make stable-demo` and `make drift-demo` demonstrate scoring and monitoring using historical data when an approved champion exists. They are not monthly production jobs.
 
 ## Model evaluation and registry
 
@@ -231,22 +231,65 @@ The monitoring task uses `--fail-on-alert` to fail on major alerts. The recovery
 
 See [monitoring design](docs/MONITORING_DESIGN.md) and [incident runbook](docs/INCIDENT_RUNBOOK.md) for operational details.
 
-## Historical results
+## Modeling experiments and observed results
 
-Results from the full 41,188-row dataset before the revised promotion policy:
+### Original research notebook
 
-| Configuration | Test ROC-AUC | Test PR-AUC | PR lift |
+`Term_Deposit_Subscription_Model.ipynb` established the initial modeling approach using the UCI Bank Marketing dataset (41,188 observations, 11.27% positive rate). It engineered `was_contacted_before` from `pdays`, excluded call duration to avoid leakage, and retained five macroeconomic variables. The notebook used an 80/20 stratified random split and five-fold stratified cross-validation on the training partition.
+
+| Model | Mean CV ROC-AUC | Mean CV PR-AUC |
+|---|---:|---:|
+| Logistic Regression | 0.7896 | 0.4439 |
+| Random Forest | 0.7972 | 0.4680 |
+| Gradient Boosting | 0.7971 | 0.4600 |
+| Gradient Boosting with balanced sample weights | 0.7871 | 0.4548 |
+
+The selected weighted Gradient Boosting model achieved test ROC-AUC **0.8110**, average precision (PR-AUC) **0.4905**, and PR lift of approximately **4.35x** (928 positives among 8,238 test observations). Its threshold was optimized on the test set (0.71, F1 0.5330), so the optimized F1 is exploratory rather than an independent estimate. The notebook did not define numerical promotion gates or register an approved champion.
+
+### Research-to-MLOps transition
+
+| Setting | Research notebook | Default MLOps configuration |
+|---|---|---|
+| Split | Stratified random 80/20 | Row-order 60/20/20 |
+| Validation | Five-fold CV | Separate holdout |
+| Macro features | Included | Excluded |
+| Estimators | 300 | 200 |
+| Maximum depth | 5 | 3 |
+| Learning rate / subsample | 0.05 / 0.8 | 0.05 / 0.8 |
+| Threshold selection | Test | Validation |
+
+The row-order split approximates future campaign evaluation for monthly inference; the dataset lacks a complete timestamp. Macroeconomic variables are excluded by default because they may act as calendar proxies and their availability at scoring time must be established. The performance difference cannot be attributed to any single change. `configs/notebook_baseline.yaml` provides a notebook-inspired comparison with macro features and a random 60/20/20 split, under the separate registry name `td_subscription_baseline`; it is not an exact reproduction of the original notebook or an approved production champion.
+
+### Local candidate registration and promotion outcome
+
+The first local training run of `td_subscription` registered Version 1 in MLflow (run ID `0cf28d5cbfb44aa3a3c72105237ccde0`). Its validation-based promotion checks failed:
+
+| Metric | Validation | Test (reporting only) | Minimum gate |
 |---|---:|---:|---:|
-| Random split, macro features included | 0.81 | 0.48 | 4.3x |
-| Time split, macro features excluded | 0.60 | 0.40 | 1.3x |
+| Observations | 8,238 | 8,238 | — |
+| Positive rate | 11.07% | 30.83% | — |
+| ROC-AUC | 0.4761 | 0.6014 | 0.55 |
+| PR-AUC | 0.0969 | 0.3987 | — |
+| PR lift | 0.8755x | 1.2931x | 1.10x |
+| Precision | 0.1172 | 0.3451 | — |
+| Recall | 0.8300 | 0.7130 | — |
+| F1 | 0.2054 | 0.4651 | — |
 
-Positive rates were 4.8%, 11.1% and 30.8% across the training, validation and test windows. The time-split validation ROC-AUC was 0.48, so the current promotion policy may reject the model. The configurations differ in both split and feature set; the performance gap cannot be attributed to the split alone. Row order approximates chronology because the dataset lacks a complete timestamp.
+The classification threshold was 0.396756. The training positive rate was approximately 4.8%, indicating substantial prevalence variation across the ordered partitions. Further analysis is needed to identify the causes of weak validation ranking.
 
-Historical drift demos produced score PSI of 0.001 for the reference sample and 0.33 for the latest rows. These results illustrate monitoring behavior, not production readiness.
+The observed registry state was `aliases={'candidate': 1}`, registration status `READY`, and tag `gate_status=failed`. No champion or previous champion alias was present. Registration success is not production approval. Although the test metrics exceed the illustrative minimum gates, they are not used to override a failed validation decision. The gate values are engineering acceptance criteria, not thresholds established by the original notebook; business justification and temporal validation remain necessary.
+
+### Establishing the first champion
+
+Keep the original candidate and its metrics for traceability. Evaluate controlled feature and hyperparameter experiments, including macroeconomic features with the same ordered split if point-in-time availability can be established. Use additional temporal validation windows to reduce selection bias. A first champion must pass the validation gates; subsequent challengers must also satisfy the champion comparison policy on the same observations. Do not manually promote the failed candidate or lower gates merely to obtain a champion. Until approval, champion-based monthly scoring is blocked. Promotion, challenger replacement and rollback still require an end-to-end demonstration.
+
+Historical drift demos produced score PSI of 0.001 for the reference sample and 0.33 for the latest rows. These results illustrate monitoring behavior, not production readiness or successful inference using the current registry.
 
 ## Validation status
 
 The monthly scheduling revision passed Ruff linting and all 15 local automated tests. An earlier GitHub Actions run passed the Docker build and Terraform validation. The latest revision's CI result should be confirmed separately.
+
+Local training, registration and rejection of the first candidate have been demonstrated. Successful first-champion promotion and subsequent champion-based inference remain unverified.
 
 Live GCP provisioning, Vertex AI integration, Cloud Composer and GKE execution remain unverified.
 
